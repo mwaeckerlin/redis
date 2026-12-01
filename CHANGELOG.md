@@ -1,3 +1,6 @@
+- 2026-12-01 **1.0.10**
+    - Runner contracts now cover INT during builds and probes, repeated INT during cleanup and preservation of an unrelated private tag. The signal checks also detect cleanup during their simulated command delay.
+
 - 2026-12-01 **1.0.9**
     - Private-image cleanup records attempted tags before building, preserves unchanged pre-existing images and removes containers by run label and full ID. Lookup or removal failures make a successful check fail.
     - Private-image checks preserve INT status `130` and TERM status `143` through cleanup. Cleanup keeps its lock and finishes despite repeated signals; contract cases exercise TERM during builds, checks and removal.

@@ -71,7 +71,7 @@ In the default Mailservice stack, Dovecot contains `rspamc`; use it to query Rsp
 docker compose exec dovecot rspamc -h rspamd:11334 stat
 ```
 
-This command reports Rspamd statistics. The default controller trusts the stack's private network. If its trusted addresses are restricted, mount a readable file containing the controller password in Dovecot and pass its container path with `-P`. The stack does not supply that file by default. For a direct Redis check, use `redis-cli` from a separate client container.
+This command reports Rspamd statistics. The default controller trusts the stack's private network. If its trusted addresses are restricted, mount a readable file containing the controller password in Dovecot and pass its container path with `-P`, as described in the [Rspamd client manual](https://github.com/rspamd/rspamd/blob/master/doc/rspamc.1.md#options). The stack does not supply that file by default. For a direct Redis check, use `redis-cli` from a separate client container.
 
 ## Development
 
@@ -85,7 +85,9 @@ The suite includes:
 2. **Compose contract** (`tests/compose-contract.sh`) — every port published in `docker-compose.yml` lies on every address of the host unless `BIND_ADDRESS` names one.
 3. **Image contract** (`tests/image-contract.sh`) — the image must be headless: no `/bin/sh`, no bash, no busybox, no perl.
 4. **Config validation** (`tests/config-validation.sh`) — every malformed value is refused, every valid one accepted.
-5. **Functional e2e** (`tests/run.sh`, via `tests/docker-compose.yml`)&nbsp;— PING, SET/GET, AOF persistence across a container restart, `REDIS_PASSWORD` enforcement (NOAUTH without, PONG with), the password of `REDIS_PASSWORD_FILE` from a Docker secret, the `allkeys-lfu` default eviction policy, the image's health check (healthy without a compose healthcheck, refused with a wrong password and against a port nobody serves) the uid 102 of the user `redis`, that a `dump.rdb` written by the current `redis:latest` loads, and that the server has the version of `redis:alpine`. The official `redis:alpine` image serves purely as the `redis-cli` client — the image under test ships none on purpose.
+5. **Resource ownership** (`tests/stack-ownership.sh`) — checks the runner resource ownership, admission locks, private image references and cleanup failures with controlled Docker responses.
+6. **Helper users** (`tests/helper-user-contract.sh`) — checks the configured users of helper images and Compose services.
+7. **Functional e2e** (`tests/run.sh`, via `tests/docker-compose.yml`)&nbsp;— PING, SET/GET, AOF persistence across a container restart, `REDIS_PASSWORD` enforcement (NOAUTH without, PONG with), the password of `REDIS_PASSWORD_FILE` from a Docker secret, the `allkeys-lfu` default eviction policy, the image's health check (healthy without a compose healthcheck, refused with a wrong password and against a port nobody serves) the uid 102 of the user `redis`, that a `dump.rdb` written by the current `redis:latest` loads, and that the server has the version of `redis:alpine`. The official `redis:alpine` image serves purely as the `redis-cli` client — the image under test ships none on purpose.
 
 ## Internals
 

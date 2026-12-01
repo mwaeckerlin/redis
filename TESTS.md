@@ -53,8 +53,11 @@ These contracts check the test tools with synthetic Docker results; they do not 
 - `every_transient_container_carries_the_owner_the_machine_and_the_run_label` checks container commands in the image contract. `a_signal_during_the_contract_removes_the_containers_of_the_run_by_label_and_id_and_the_image` checks that cleanup selects the invocation's containers by their unique run label and removes them by full container ID, then removes the private image.
 - `a_failed_lookup_at_the_cleanup_fails_a_green_script_and_removes_nothing` and `a_failed_lookup_at_the_cleanup_keeps_the_status_of_a_red_script` check lookup failures and result preservation. `a_sweep_that_cannot_list_the_containers_fails_a_green_script` and `a_sweep_whose_removal_fails_fails_a_green_script` cover failed container listing and removal.
 - `a_signal_during_the_build_removes_the_private_image_and_keeps_the_status` checks TERM during a running build. `a_second_signal_during_the_cleanup_does_not_end_it_and_keeps_the_lock_and_the_status` uses nested timeouts to send TERM during a contract and another TERM during removal. It requires completed removal, the image lock held before and after the second signal, the lock free afterwards and exit `143`.
+- `an_int_during_the_build_removes_the_private_image_and_exits_with_130` and `an_int_during_the_contract_removes_the_containers_of_the_run_and_the_image_and_exits_with_130` require exit `130` and private-image cleanup after INT during a build or a selected `--entrypoint` probe. The contract case also requires a sweep by the invocation's label and removal by full container ID.
+- `a_second_int_during_the_cleanup_does_not_end_it_and_keeps_the_lock_and_the_status` sends INT during a contract and another INT during removal. It requires completed removal, the image lock held before and after the second INT, the lock free afterwards and exit `130`.
+- `a_foreign_tag_of_the_same_family_is_neither_looked_up_nor_removed_while_the_own_tag_is_removed` retains the synthetic `:check-0000beef` tag, records no lookup or removal of that reference and requires removal of the invocation's own private tag.
 
-The private-image handlers exit `130` for INT and `143` for TERM after the running foreground command returns. Cleanup ignores both signals until it finishes. The signal cases above exercise TERM; they do not exercise INT.
+The private-image handlers exit `130` for INT and `143` for TERM after the running foreground command returns. Cleanup ignores both signals until it finishes. The signal cases exercise TERM and INT with synthetic Docker commands. Image lookup or removal during the controlled build delay leaves an `early` marker and fails the case. The contract cases require the delayed probe's start marker; a container sweep before its `FAKE_RUN_DONE` marker also fails. Each `_wrapped` invocation uses a separate lock directory.
 
 ### Helper users
 
@@ -62,7 +65,7 @@ The private-image handlers exit `130` for INT and `143` for TERM after the runni
 
 ### Configuration and image probes
 
-- The ownership contract checks configuration acceptance through the real validation script: the isolated probe must exit `1` with empty output. Exit `0`, a signal, another status or unexpected output fails. Image-file checks retain successful container IDs; failed creation, conflicting names and failed cleanup are covered.
+- The ownership contract checks configuration acceptance through the real validation script: the isolated probe must exit `1` with empty output. Exit `0`, a signal, another status or unexpected output fails. Image probes label transient containers by invocation. Cleanup discovers that invocation's containers and removes them by checked full container ID.
 - **F6** `tests/stack-ownership.sh` exercises Docker statuses `127`, `126`, `125` and `0` through the interpreter probes of `tests/image-contract.sh`. Only `127` proves absence; a runnable program or a failed probe fails the headless check.
 
 Run the full regression with `npm test`; individual groups have their own package.json scripts.
