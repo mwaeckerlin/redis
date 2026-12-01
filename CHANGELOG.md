@@ -1,3 +1,6 @@
+- 2026-12-01 **1.0.7**
+    - A push cancels the running pipeline of an earlier commit of the same branch
+
 - 2026-12-01 **1.0.6**
     - Documentation explains memory limits, eviction of stored state and persistence under the data volume, with separate operator and development sections
 
