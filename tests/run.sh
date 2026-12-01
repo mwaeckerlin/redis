@@ -10,10 +10,10 @@ COMPOSE="tests/docker-compose.yml"
 export E2E_REDIS_PASSWORD=$'e2e-file-password-12\n'
 export E2E_REDIS_EMPTY_PASSWORD=$'\n'
 
-cleanup() {
-    docker compose -f "$COMPOSE" down -v --remove-orphans 2>/dev/null || true
-}
-trap cleanup EXIT
+source tests/stack.sh
+stack_use redis-e2e "$COMPOSE"
+stack_down || exit 1
+trap stack_exit EXIT
 
 PASS=0
 FAIL=0
@@ -32,6 +32,9 @@ _wait_ping() {
     done
     return 1
 }
+
+echo "==> Building the image under test..."
+docker compose -f "$COMPOSE" build redis
 
 echo "==> Starting test stack..."
 docker compose -f "$COMPOSE" up -d --wait redis redis-auth cli

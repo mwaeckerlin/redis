@@ -36,3 +36,33 @@ Register of all tests, sorted by the [FEATURES.md](FEATURES.md) number each test
 ## Workflow contract
 
 - **F7** `tests/workflow-contract.sh` of `mwaeckerlin/scratch` — the reusable workflow selects exactly the images a repository publishes; this repository calls it from `.github/workflows/docker.yml`.
+
+## Runner contracts
+
+These contracts check the test tools with synthetic Docker results; they do not replace the real image and E2E checks. Run them with `npm run test:ownership`.
+
+### Stack cleanup
+
+- `tests/stack-ownership.sh` checks the actual runner and cleanup helpers with a fake Docker command. Failed container, volume or network listings, foreign owners, missing owner labels and mixed ownership leave the stack untouched. The volume/network cases include stacks with no containers and a successful cleanup control for owned resources. A held lock prevents a second invocation from changing the stack.
+- `tests/stack-ownership.sh` checks that failed initial cleanup stops startup, successful cleanup preserves a successful result, failed final cleanup makes a successful run fail, and an existing failure keeps its exit status. Image lookup failure is distinct from a successful empty listing; cleanup removes only the test image tags it owns.
+
+### Private image checks
+
+- `tests/private-image.sh` builds the product under a private tag derived from the checkout path and holds a lock from build through contract execution and cleanup. Contract commands inspect, create and run that tag. The ownership suite checks the selected image identity, cleanup failures and lock contention; the E2E stack uses its own private images.
+- `a_failed_build_that_created_the_tag_removes_it` and `a_failed_lookup_before_the_build_builds_nothing` check registration of the attempted tag before the build. `a_tag_that_existed_before_with_the_same_id_stays` and `a_tag_that_the_build_changed_is_removed` distinguish an unchanged pre-existing image from a tag changed by the build.
+- `every_transient_container_carries_the_owner_the_machine_and_the_run_label` checks container commands in the image contract. `a_signal_during_the_contract_removes_the_containers_of_the_run_by_label_and_id_and_the_image` checks that cleanup selects the invocation's containers by their unique run label and removes them by full container ID, then removes the private image.
+- `a_failed_lookup_at_the_cleanup_fails_a_green_script_and_removes_nothing` and `a_failed_lookup_at_the_cleanup_keeps_the_status_of_a_red_script` check lookup failures and result preservation. `a_sweep_that_cannot_list_the_containers_fails_a_green_script` and `a_sweep_whose_removal_fails_fails_a_green_script` cover failed container listing and removal.
+- `a_signal_during_the_build_removes_the_private_image_and_keeps_the_status` checks TERM during a running build. `a_second_signal_during_the_cleanup_does_not_end_it_and_keeps_the_lock_and_the_status` uses nested timeouts to send TERM during a contract and another TERM during removal. It requires completed removal, the image lock held before and after the second signal, the lock free afterwards and exit `143`.
+
+The private-image handlers exit `130` for INT and `143` for TERM after the running foreground command returns. Cleanup ignores both signals until it finishes. The signal cases above exercise TERM; they do not exercise INT.
+
+### Helper users
+
+- `tests/helper-user-contract.sh`, run by `npm run test:helpers`, checks the final Dockerfile user and configured Compose user values of helper services. Fixtures prove that a missing user or an explicit root override fails and an explicit unprivileged user passes; the product images remain outside the helper-only rule. The Redis CLI fixture runs as UID 65534.
+
+### Configuration and image probes
+
+- The ownership contract checks configuration acceptance through the real validation script: the isolated probe must exit `1` with empty output. Exit `0`, a signal, another status or unexpected output fails. Image-file checks retain successful container IDs; failed creation, conflicting names and failed cleanup are covered.
+- **F6** `tests/stack-ownership.sh` exercises Docker statuses `127`, `126`, `125` and `0` through the interpreter probes of `tests/image-contract.sh`. Only `127` proves absence; a runnable program or a failed probe fails the headless check.
+
+Run the full regression with `npm test`; individual groups have their own package.json scripts.

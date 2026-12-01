@@ -1,3 +1,11 @@
+- 2026-12-01 **1.0.9**
+    - Private-image cleanup records attempted tags before building, preserves unchanged pre-existing images and removes containers by run label and full ID. Lookup or removal failures make a successful check fail.
+    - Private-image checks preserve INT status `130` and TERM status `143` through cleanup. Cleanup keeps its lock and finishes despite repeated signals; contract cases exercise TERM during builds, checks and removal.
+    - Test cleanup also verifies ownership of idle volumes and networks. Resources without matching ownership are retained and make the test run fail.
+    - Publication diagrams show the run-specific architecture tags and explain that these staging tags remain in the registry. Runtime tags keep their existing names.
+    - Test runners use private image tags and ownership-checked stacks, preserve foreign resources and report cleanup failures. Helper-user checks reject root overrides; the CLI fixture runs without root, and validation acceptance requires exit `1` with empty probe output.
+    - Interpreter absence is accepted only on Docker exit `127`; failed probes no longer pass the headless contract.
+
 - 2026-12-01 **1.0.8**
     - A push never cancels a run that a person started by hand
 

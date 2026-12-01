@@ -18,14 +18,19 @@
 
 set -uo pipefail
 
+source "$(dirname "$0")/private-image.sh"
+trap private_exit EXIT
 IMAGE="${1:-mwaeckerlin/redis}"
+# the product name is read under the tag of this checkout
+private_image "${IMAGE}" || { echo "FAIL  the image ${IMAGE} cannot be built"; exit 1; }
+IMAGE="${TESTED}"
 
 PASS=0
 FAIL=0
 declare -a FAILED_NAMES
 
-_pass() { PASS=$((PASS + 1)); echo "  PASS  $1"; }
-_fail() { FAIL=$((FAIL + 1)); FAILED_NAMES+=("$1"); echo "  FAIL  $1: $2"; }
+_pass() { PASS=$((PASS + 1)); echo "  PASS  ${1//:check-${PRIVATE_OWNER}/}"; }
+_fail() { FAIL=$((FAIL + 1)); FAILED_NAMES+=("${1//:check-${PRIVATE_OWNER}/}"); echo "  FAIL  ${1//:check-${PRIVATE_OWNER}/}: $2"; }
 
 _image_exists() {
     if docker image inspect "${IMAGE}" > /dev/null 2>&1; then
@@ -39,7 +44,7 @@ _image_exists() {
 _reject() {
     local name="$1" var="$2" value="$3"
     local out rc
-    out=$(timeout 30 docker run --rm --pull=never --network none \
+    out=$(timeout 30 docker run --rm --pull=never --network none "${CONTAINER_LABELS[@]}" \
               -e "${var}=${value}" "${IMAGE}" --healthcheck 2>&1)
     rc=$?
     if [[ ${rc} -ne 0 && "${out}" == *"invalid ${var}"* ]]; then
@@ -54,11 +59,20 @@ _reject() {
 _accept() {
     local name="$1"
     shift
-    local out
-    out=$(timeout 30 docker run --rm --pull=never --network none \
+    local out rc
+    out=$(timeout 30 docker run --rm --pull=never --network none "${CONTAINER_LABELS[@]}" \
               "$@" "${IMAGE}" --healthcheck 2>&1)
-    if [[ "${out}" == *"invalid "* ]]; then
+    rc=$?
+    if [[ ${rc} -eq 125 || ${rc} -eq 126 || ${rc} -eq 127 ]]; then
+        _fail "accept_${name}" "docker run could not run the image (rc=${rc}): ${out}"
+    elif [[ ${rc} -ne 1 ]]; then
+        # init validates the knobs first and then probes the server, which does
+        # not run: the probe fails with status 1 and prints nothing
+        _fail "accept_${name}" "the run ended with status ${rc}, not with the status 1 of the failed probe: ${out}"
+    elif [[ "${out}" == *"invalid "* ]]; then
         _fail "accept_${name}" "valid value rejected: ${out}"
+    elif [[ -n "${out}" ]]; then
+        _fail "accept_${name}" "the failed probe prints nothing, the run printed: ${out}"
     else
         _pass "accept_${name}"
     fi
@@ -86,7 +100,7 @@ _reject password_file_directory REDIS_PASSWORD_FILE  "/data"
 _reject password_file_device  REDIS_PASSWORD_FILE    "/dev/zero"
 
 # REDIS_PASSWORD and REDIS_PASSWORD_FILE exclude each other
-OUT=$(timeout 30 docker run --rm --pull=never --network none \
+OUT=$(timeout 30 docker run --rm --pull=never --network none "${CONTAINER_LABELS[@]}" \
           -e REDIS_PASSWORD=e2e-test-password-12 -e REDIS_PASSWORD_FILE=/dev/null \
           "${IMAGE}" --healthcheck 2>&1)
 if [[ "${OUT}" == *"invalid REDIS_PASSWORD_FILE: REDIS_PASSWORD is set as well"* ]]; then

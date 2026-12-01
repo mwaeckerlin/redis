@@ -5,11 +5,24 @@
 # to prove REDIS_PASSWORD is enforced. `cli` is the official redis
 # image used purely as a redis-cli client — the image under test ships
 # no client on purpose (headless).
+#
+# tests/run.sh names the compose project (redis-e2e plus the hash of the path of
+# the checkout) and the owner label: the machine queue attributes the
+# containers to the run that started them, and the runner removes only a stack
+# whose containers carry its owner
+x-labels: &labels
+  claude.machine-run: ${PACTA_LOCK_HOLDER_MACHINE:-}
+  redis.e2e-owner: ${E2E_OWNER:?run the stack through tests/run.sh}
 
 services:
 
+  # the image under test: this build gives it the tag of the checkout alone;
+  # every other service uses that tag
   redis:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
+    build:
+      context: ..
     volumes:
       - data:/data
     networks: [net]
@@ -21,7 +34,8 @@ services:
       start_period: 3s
 
   redis-auth:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
     environment:
       REDIS_PASSWORD: "e2e-test-password-12"
     networks: [net]
@@ -36,7 +50,8 @@ services:
   # E2E_REDIS_PASSWORD, which tests/run.sh sets with a line break at its end,
   # into /run/secrets/redis_password; the image's HEALTHCHECK reads it too
   redis-secret:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
     environment:
       REDIS_PASSWORD_FILE: /run/secrets/redis_password
     secrets:
@@ -46,7 +61,8 @@ services:
   # a secret that holds nothing but a line break: started by tests/run.sh
   # with `run`, it has to stop with «is empty»
   redis-secret-empty:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
     profiles: [empty-secret]
     environment:
       REDIS_PASSWORD_FILE: /run/secrets/redis_password_empty
@@ -56,13 +72,15 @@ services:
 
   # no healthcheck of its own: Docker takes the HEALTHCHECK of the image
   redis-plain:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
     networks: [net]
 
   # the snapshot of the official image: rdb-writer is the current
   # redis:latest and writes /data/dump.rdb, redis-rdb is the image under test
   # with the settings of the Authentik stack and loads it from the same volume
   rdb-writer:
+    labels: *labels
     image: redis:latest
     user: "102:102"
     command: ["redis-server", "--save", "", "--appendonly", "no", "--dir", "/data"]
@@ -71,7 +89,8 @@ services:
     networks: [net]
 
   redis-rdb:
-    image: mwaeckerlin/redis
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run.sh}
     environment:
       REDIS_SAVE: "60 1"
       REDIS_APPENDONLY: "no"
@@ -80,7 +99,10 @@ services:
     networks: [net]
 
   cli:
+    labels: *labels
     image: redis:alpine
+    # the client needs no right: nobody runs redis-cli and redis-server --version
+    user: "65534:65534"
     entrypoint: ["sleep", "infinity"]
     networks: [net]
 
@@ -92,7 +114,10 @@ secrets:
 
 networks:
   net:
+    labels: *labels
 
 volumes:
   data:
+    labels: *labels
   rdbdata:
+    labels: *labels

@@ -65,11 +65,13 @@ The container carries neither `redis-cli` nor a shell, so the client runs in ano
 docker run --rm --network <your-net> redis:alpine redis-cli -h redis ping
 ```
 
-If your primary consumer (e.g. `mwaeckerlin/rspamd`) needs to run diagnostics, install `redis-cli` there, or exec into the peer:
+In the default Mailservice stack, Dovecot contains `rspamc`; use it to query Rspamd's controller:
 
 ```bash
-docker compose exec rspamd rspamc stat   # queries Rspamd, which in turn hits Redis
+docker compose exec dovecot rspamc -h rspamd:11334 stat
 ```
+
+This command reports Rspamd statistics. The default controller trusts the stack's private network. If its trusted addresses are restricted, mount a readable file containing the controller password in Dovecot and pass its container path with `-P`. The stack does not supply that file by default. For a direct Redis check, use `redis-cli` from a separate client container.
 
 ## Development
 
