@@ -3,7 +3,7 @@
 Numbered register of every feature; a number is never reused. Every feature is covered by tests listed in [TESTS.md](TESTS.md); the guard `tests/docs-contract.sh` fails when a feature has no test.
 
 - **F1 — Redis server on port 6379.** `redis-server` answers the RESP protocol on `REDIS_PORT` (default 6379), bound to `REDIS_BIND` (default `0.0.0.0`, all interfaces, because the Docker network is the boundary).
-- **F2 — Durable by default.** `REDIS_APPENDONLY=yes` (default) writes every change to `/data/appendonly.aof`, so the data survives a container restart; `REDIS_SAVE` sets the snapshot schedule (default `3600 1 300 100 60 10000`, `""` switches snapshots off).
+- **F2 — Persistence by default.** `REDIS_APPENDONLY=yes` (default) writes updates to the append-only log below `/data`, which retains data across container restarts; `REDIS_SAVE` sets the snapshot schedule (default `3600 1 300 100 60 10000`, `""` switches snapshots off).
 - **F3 — Password.** With `REDIS_PASSWORD` set, every client has to authenticate; a command without `AUTH` is refused.
 - **F12 — Password from a file.** `REDIS_PASSWORD_FILE` names a file, such as a Docker secret under `/run/secrets`, that `init` reads at the start and for the health check; the line break at the end of the file is not part of the password. A missing, empty or unreadable file, a path that is no regular file (a directory, `/dev/zero`), a password that `REDIS_PASSWORD` would refuse, or both variables set stop the container with `invalid REDIS_PASSWORD_FILE`.
 - **F4 — Memory limit and eviction.** `REDIS_MAXMEMORY` limits the memory (empty: no limit); `REDIS_MAXMEMORY_POLICY` (default `allkeys-lfu`) decides what is evicted once a limit is reached.

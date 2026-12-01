@@ -1,23 +1,29 @@
 # Redis
 
-Headless, shell-free Redis container built on `mwaeckerlin/scratch`. Only `redis-server` + its shared libraries. **No shell, no perl, no busybox, no `redis-cli`, no package manager.** Everything an attacker who reaches code execution inside the container would need to pivot is not there — this is the security pitch over `redis:alpine` (which ships busybox, apk-tools, and the full redis-* toolset).
+**Run Redis with persistence, authentication and a shell-free runtime.**
 
-Intended primary use inside `mwaeckerlin/mailservice` as the backend for Rspamd's Bayes classifier, greylist state, ratelimit tokens and fuzzy caches. Works standalone against any application that speaks the RESP protocol on port 6379.
+`mwaeckerlin/redis` packages `redis-server`, its shared libraries and a compiled configuration program on `mwaeckerlin/scratch`. It contains no shell, perl, busybox, `redis-cli` or package manager. Applications connect over RESP on port 6379.
 
-## Environment variables
+In `mwaeckerlin/mailservice`, Redis stores Rspamd's Bayes training, greylist state, rate-limit counters and fuzzy caches. The image also runs independently for other Redis clients.
 
-| Variable                | Default                          | Description                                                                                                                                                                                    |
-|-------------------------|----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `REDIS_BIND`            | `0.0.0.0`                        | Interface(s) to bind. Default is «all» because the container is meant to be reachable from other containers on the same Docker network; the network itself is the security boundary.           |
-| `REDIS_PORT`            | `6379`                           |                                                                                                                                                                                                |
-| `REDIS_PASSWORD`        | *(empty)*                        | If set, `requirepass` is enabled and clients must `AUTH`. Recommended for shared / less-trusted networks.                                                                                       |
-| `REDIS_PASSWORD_FILE`   | *(empty)*                        | Path of a file that holds the password, such as a Docker secret `/run/secrets/redis_password`. The line break at the end of the file is not part of the password. The file must be readable by uid 102. Set either `REDIS_PASSWORD` or `REDIS_PASSWORD_FILE`. |
-| `REDIS_APPENDONLY`      | `yes`                            | Enable AOF persistence to `/data/appendonly.aof`. Recommended: `yes` — losing Bayes / greylist state on a container restart is painful (weeks of user training gone).                          |
-| `REDIS_SAVE`            | `3600 1 300 100 60 10000`        | RDB snapshot schedule (Redis default). Used alongside AOF for faster restarts.                                                                                                                 |
-| `REDIS_MAXMEMORY`       | *(empty)*                        | Memory limit (e.g. `256mb`). **Empty = unlimited, which is the intended default** — no artificial cap, Redis uses as much RAM as its data needs. Bayes/greylist/ratelimit state grows slowly; monitor host RAM and only set a limit if you must bound it. Once a limit is set, `REDIS_MAXMEMORY_POLICY` (`allkeys-lfu`) evicts the least-used keys instead of failing writes. |
-| `REDIS_MAXMEMORY_POLICY`| `allkeys-lfu`                    | Always configured; takes effect once a memory limit exists (`REDIS_MAXMEMORY` or runtime `CONFIG SET maxmemory`). `allkeys-lfu` fits the Bayes + greylist + ratelimit mix: least-frequently-used keys are evicted first, keeping hot state alive under pressure. |
+## Operators
 
-Every value is checked before `redis.conf` is written: the password takes printable characters without space, quotes and backslash; the bind list takes IPv4 and IPv6 addresses separated by single spaces; the port is a number from 1 to 65535; `REDIS_APPENDONLY` is `yes` or `no`; `REDIS_SAVE` is pairs of numbers or `""`; `REDIS_MAXMEMORY` is a number with an optional unit `k`, `kb`, `m`, `mb`, `g` or `gb`; the eviction policy is one of the eight policies of Redis. The file of `REDIS_PASSWORD_FILE` must be a regular file, must not be empty and takes the same characters as `REDIS_PASSWORD`; with both variables set the container stops as well. Any other value stops the container with `invalid <VARIABLE>`.
+### Configuration
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `REDIS_BIND` | `0.0.0.0` | Listen on every IPv4 interface inside the container. The Docker network determines which peer containers can connect. |
+| `REDIS_PORT` | `6379` | TCP port inside the container. |
+| `REDIS_PASSWORD` | empty | Enable `requirepass`; clients must authenticate with `AUTH`. Set a password on shared or less trusted networks. |
+| `REDIS_PASSWORD_FILE` | empty | Read the password from a regular file, such as a Docker secret at `/run/secrets/redis_password`. The file must be readable by uid 102. A trailing line break is removed. Set either this variable or `REDIS_PASSWORD`. |
+| `REDIS_APPENDONLY` | `yes` | Write the append-only log below `/data` to retain updates across restarts. |
+| `REDIS_SAVE` | `3600 1 300 100 60 10000` | RDB snapshot schedule, alongside the append-only log. |
+| `REDIS_MAXMEMORY` | empty | Leave the dataset without a configured eviction threshold. Set a value such as `256mb` to apply the eviction policy above that threshold. This setting does not impose a hard process or container RAM limit. |
+| `REDIS_MAXMEMORY_POLICY` | `allkeys-lfu` | Evict the least frequently used keys once a memory limit is reached. The policy is always configured and also applies after a runtime `CONFIG SET maxmemory`. |
+
+The default sets no dataset memory limit. A configured threshold permits eviction of stored state under the default policy, which can remove Bayes training, greylist entries or rate-limit counters. AOF and replication buffers are excluded from the memory counted for eviction, and a large command can temporarily exceed the threshold. Leave RAM available for persistence buffers and other process memory when choosing `REDIS_MAXMEMORY` and a container limit ([Redis eviction documentation](https://redis.io/docs/latest/develop/reference/eviction/)).
+
+Every value is checked before `redis.conf` is written: the password takes printable characters without space, quotes and backslash; the bind list takes IPv4 and IPv6 addresses separated by single spaces; the port is a number from 1 to 65535; `REDIS_APPENDONLY` is `yes` or `no`; `REDIS_SAVE` is pairs of numbers or `""`; `REDIS_MAXMEMORY` is a number with an optional unit `k`, `kb`, `m`, `mb`, `g` or `gb`; the eviction policy is one of the eight policies accepted by this image. The file of `REDIS_PASSWORD_FILE` must be a regular file, must not be empty and takes the same characters as `REDIS_PASSWORD`; with both variables set the container stops as well. Any other value stops the container with `invalid <VARIABLE>`.
 
 With a Docker secret in a compose file:
 
@@ -35,15 +41,15 @@ secrets:
     file: ./redis_password.txt
 ```
 
-## Ports
+### Ports
 
 Redis listens on port `6379` inside the container. The compose file of this repository publishes it on every address of the host, IPv4 and IPv6, as long as `BIND_ADDRESS` is unset or empty. `BIND_ADDRESS` limits it to one address of the host: `127.0.0.1` serves the local machine alone, an IPv6 address stands in brackets, such as `[::1]`. `0.0.0.0` publishes on every IPv4 address and on no IPv6 address. A stack whose clients reach Redis over the Docker network publishes no port at all.
 
-## Volumes to persist
+### Persistent data
 
-- `/data` — Redis RDB snapshots and (if `REDIS_APPENDONLY=yes`) the AOF log. **Persist this volume**: losing it wipes Bayes training, greylist whitelist state and any ratelimit windows. The server runs as user `redis`, uid 102; a host directory or a pre-filled volume belongs to that uid.
+Persist `/data`, which contains RDB snapshots and the append-only log when `REDIS_APPENDONLY=yes`. Removing this data discards Bayes training, greylist state and rate-limit counters. The server runs as user `redis`, uid 102; a host directory or pre-filled volume must permit that user to write.
 
-## Health check
+### Health check
 
 The image carries a `HEALTHCHECK` (every 30s, timeout 5s, three retries): `/usr/bin/init --healthcheck` sends `AUTH` with the password of `REDIS_PASSWORD` or `REDIS_PASSWORD_FILE` when one is set, then `PING`, and reports healthy only on `PONG`. A compose file or a Swarm stack therefore needs no healthcheck of its own; `depends_on: condition: service_healthy` works as it is. To check by hand:
 
@@ -51,7 +57,7 @@ The image carries a `HEALTHCHECK` (every 30s, timeout 5s, three retries): `/usr/
 docker compose exec redis /usr/bin/init --healthcheck
 ```
 
-## Client access from a peer container
+### Client access
 
 The container carries neither `redis-cli` nor a shell, so the client runs in another container or on the host:
 
@@ -65,13 +71,13 @@ If your primary consumer (e.g. `mwaeckerlin/rspamd`) needs to run diagnostics, i
 docker compose exec rspamd rspamc stat   # queries Rspamd, which in turn hits Redis
 ```
 
-## Testing
+## Development
 
 ```bash
 npm test
 ```
 
-runs five suites and fails on any single error:
+The suite includes:
 
 1. **Docs contract** (`tests/docs-contract.sh`) — every feature of [FEATURES.md](FEATURES.md) has a test in [TESTS.md](TESTS.md).
 2. **Compose contract** (`tests/compose-contract.sh`) — every port published in `docker-compose.yml` lies on every address of the host unless `BIND_ADDRESS` names one.
@@ -79,7 +85,7 @@ runs five suites and fails on any single error:
 4. **Config validation** (`tests/config-validation.sh`) — every malformed value is refused, every valid one accepted.
 5. **Functional e2e** (`tests/run.sh`, via `tests/docker-compose.yml`)&nbsp;— PING, SET/GET, AOF persistence across a container restart, `REDIS_PASSWORD` enforcement (NOAUTH without, PONG with), the password of `REDIS_PASSWORD_FILE` from a Docker secret, the `allkeys-lfu` default eviction policy, the image's health check (healthy without a compose healthcheck, refused with a wrong password and against a port nobody serves) the uid 102 of the user `redis`, that a `dump.rdb` written by the current `redis:latest` loads, and that the server has the version of `redis:alpine`. The official `redis:alpine` image serves purely as the `redis-cli` client — the image under test ships none on purpose.
 
-## Image layout
+## Internals
 
 The image is built in the same stages as `mwaeckerlin/nginx`, `mwaeckerlin/php-fpm`, `mwaeckerlin/opendkim`, `mwaeckerlin/opendmarc` and `mwaeckerlin/rspamd`:
 
@@ -87,4 +93,4 @@ The image is built in the same stages as `mwaeckerlin/nginx`, `mwaeckerlin/php-f
 2. **`build`** — creates the user `redis` (uid 102), `/data` and `/run/redis` on the Alpine base and takes `redis-server` with its `.so` dependencies from the stage `server`: `FROM redis:alpine`, the official release that `redis:latest` also carries, built on musl. The Alpine package lags behind the official release and cannot load the snapshots a current `redis:latest` writes; the weekly rebuild takes each new release.
 3. **runtime** — `FROM mwaeckerlin/scratch`, `COPY --from=build /root/ /`. Runtime image is a few MB. `ENTRYPOINT ["/usr/bin/init"]`.
 
-The building blocks, the runs and the deployment are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+The build stages, startup and publication are described in [ARCHITECTURE.md](ARCHITECTURE.md).

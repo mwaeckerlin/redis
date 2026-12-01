@@ -1,4 +1,5 @@
-# Changelog
+- 2026-12-01 **1.0.6**
+    - Documentation explains memory limits, eviction of stored state and persistence under the data volume, with separate operator and development sections
 
 - 2026-11-19 **1.0.5**
     - `REDIS_PASSWORD_FILE` reads the password from a file, such as a Docker secret, at the start and for the health check; the line break at the end of the file is not part of the password

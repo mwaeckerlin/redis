@@ -5,11 +5,11 @@
 | Subject | Image `mwaeckerlin/redis`, its configuration and its build |
 | Reader | Administrator, developer |
 | Basis | Source, [FEATURES.md](FEATURES.md) and [TESTS.md](TESTS.md) of this repository |
-| Date | 2026-10-30 |
+| Date | 2026-12-01 |
 
 ## 1. Introduction and Goals
 
-The image runs a key-value server for the services of a Docker network, configured through environment variables at the start of the container.
+The image runs a Redis key-value server for clients on a Docker network. Environment variables configure the server at startup; the `/data` volume stores snapshots and the append-only log.
 
 ### 1.1 Requirements overview
 
@@ -32,8 +32,6 @@ The server answers on port 6379 (F1), keeps every change on the volume `/data` (
 | Developer | Changes the image and runs `npm test` |
 
 ## 2. Architecture Constraints
-
-The constraints come from the image family and from the upstream release.
 
 ### 2.1 Technical constraints
 
@@ -94,8 +92,6 @@ image --> redis : docker pull
 
 ## 5. Building Block View
 
-The building blocks are the stages of the Dockerfile and what they leave in the delivered image.
-
 ### 5.1 Whitebox of the image
 
 ![Building blocks](architecture-building-blocks.svg)
@@ -135,8 +131,6 @@ server --> data
 | `redis-server` | Stores and serves the values | [key-value server software](#key-value-server) |
 
 ## 6. Runtime View
-
-The runs below are the ones the e2e tests walk.
 
 ### 6.1 Start
 
@@ -196,8 +190,6 @@ arm64 --> img : latest-arm64
 
 ## 8. Cross-cutting Concepts
 
-The concepts below apply to every building block.
-
 ### 8.1 Security
 
 Every value is checked against what its directive accepts before `redis.conf` is written, so a line break cannot add a directive (F5). The image carries no shell, no `redis-cli` and no package manager.
@@ -208,19 +200,15 @@ Every value is checked against what its directive accepts before `redis.conf` is
 
 ## 9. Architecture Decisions
 
-The decisions below shape the Dockerfile and the init.
-
 ### 9.1 Server from the official image
 
 The package of the [package distribution](#package-distribution) refused the snapshot format 15 that the current upstream release writes, so the server comes from `redis:alpine` (F10). The family takes the base images of build stages from `mwaeckerlin`; this stage is the exception, open in [TODO.md](TODO.md).
 
 ### 9.2 No memory limit by default
 
-`REDIS_MAXMEMORY` is empty, because a default limit would make legitimate writes fail; the eviction policy stands ready for the moment a limit is set.
+`REDIS_MAXMEMORY` is empty, so Redis has no configured memory limit by default. Once a limit is set, the configured eviction policy applies; the default `allkeys-lfu` policy can remove stored application state.
 
 ## 10. Quality Requirements
-
-The scenarios below are measured by the tests named.
 
 ### 10.1 Quality scenarios
 
@@ -246,8 +234,6 @@ The server depends on the official image on the [container registry](#container-
 
 ## 12. Glossary
 
-The terms of this document and the providers of its external dependencies.
-
 ### 12.1 Terms
 
 | Term | Meaning |
@@ -257,8 +243,6 @@ The terms of this document and the providers of its external dependencies.
 | <a id="runtime-base"></a>Runtime base | `mwaeckerlin/scratch`, the empty image with the users of the family that every delivered image of the family starts from |
 
 ### 12.2 Logical designations
-
-The external dependencies stand under their function in this document; the table names who provides them.
 
 | Logical designation | Description | Company in the UK | Company in Switzerland |
 | --- | --- | --- | --- |
