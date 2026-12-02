@@ -1,3 +1,6 @@
+- 2026-12-01 **1.0.11**
+    - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
+
 - 2026-12-01 **1.0.10**
     - Runner contracts now cover INT during builds and probes, repeated INT during cleanup and preservation of an unrelated private tag. The signal checks also detect cleanup during their simulated command delay.
 
